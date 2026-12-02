@@ -12,20 +12,14 @@ import (
 
 const Name = "postgres"
 
-func init() {
-	sdk.Register(Name, func(ctx context.Context) sdk.Module {
-		return New(ctx)
-	})
+type Connection struct {
+	ctx  context.Context
+	pool *pgxpool.Pool
 }
 
 type Module struct {
 	ctx         context.Context
 	connections []*Connection
-}
-
-type Connection struct {
-	ctx  context.Context
-	pool *pgxpool.Pool
 }
 
 func New(ctx context.Context) *Module {
@@ -99,4 +93,10 @@ func (m *Module) Close() error {
 	}
 
 	return nil
+}
+
+func init() {
+	sdk.Register(Name, func(ctx context.Context) sdk.Module {
+		return New(ctx)
+	})
 }

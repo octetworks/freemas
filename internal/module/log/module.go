@@ -15,12 +15,6 @@ import (
 
 const Name = "log"
 
-func init() {
-	sdk.Register(Name, func(context.Context) sdk.Module {
-		return New()
-	})
-}
-
 var supportedFormats = map[Format]bool{
 	FormatJSON: true,
 	FormatText: true,
@@ -310,4 +304,10 @@ func (m *Module) Exports() map[string]any {
 		"error":         m.Error,
 		"errorf":        m.Errorf,
 	}
+}
+
+func init() {
+	sdk.Register(Name, func(context.Context) sdk.Module {
+		return New()
+	})
 }
