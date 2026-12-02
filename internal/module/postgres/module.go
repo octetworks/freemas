@@ -6,9 +6,17 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/octetworks/freemas/sdk"
 )
 
 const Name = "postgres"
+
+func init() {
+	sdk.Register(Name, func(ctx context.Context) sdk.Module {
+		return New(ctx)
+	})
+}
 
 type Module struct {
 	ctx         context.Context

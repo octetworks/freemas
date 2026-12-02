@@ -6,21 +6,21 @@ import (
 
 	"github.com/grafana/sobek"
 
-	"github.com/octetworks/freemas/internal/module"
+	"github.com/octetworks/freemas/sdk"
 )
 
 const moduleFunc = "__freemas_module"
 
 type DSL struct {
 	runtime *sobek.Runtime
-	modules map[string]module.NamedModule
+	modules map[string]sdk.Module
 	records map[string]sobek.ModuleRecord
 }
 
 func New() *DSL {
 	return &DSL{
 		runtime: sobek.New(),
-		modules: make(map[string]module.NamedModule),
+		modules: make(map[string]sdk.Module),
 		records: make(map[string]sobek.ModuleRecord),
 	}
 }
@@ -28,7 +28,7 @@ func New() *DSL {
 func (d *DSL) exports(name string) any {
 	m := d.modules[name]
 
-	if exporter, ok := m.(module.Exporter); ok {
+	if exporter, ok := m.(sdk.Exporter); ok {
 		return exporter.Exports()
 	}
 
@@ -41,12 +41,12 @@ func (d *DSL) resolve(_ any, specifier string) (sobek.ModuleRecord, error) {
 	}
 
 	if _, ok := d.modules[specifier]; !ok {
-		return nil, fmt.Errorf("dsl: unknown module %q", specifier)
+		return nil, fmt.Errorf("dsl: unknown module %s", specifier)
 	}
 
 	name, err := json.Marshal(specifier)
 	if err != nil {
-		return nil, fmt.Errorf("dsl: could not marshal module name %q: %w", specifier, err)
+		return nil, fmt.Errorf("dsl: could not marshal module name %s: %w", specifier, err)
 	}
 
 	record, err := sobek.ParseModule(
@@ -55,7 +55,7 @@ func (d *DSL) resolve(_ any, specifier string) (sobek.ModuleRecord, error) {
 		d.resolve,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("dsl: could not parse module %q: %w", specifier, err)
+		return nil, fmt.Errorf("dsl: could not parse module %s: %w", specifier, err)
 	}
 
 	d.records[specifier] = record
@@ -63,8 +63,16 @@ func (d *DSL) resolve(_ any, specifier string) (sobek.ModuleRecord, error) {
 	return record, nil
 }
 
-func (d *DSL) RegisterModule(m module.NamedModule) {
-	d.modules[m.Name()] = m
+func (d *DSL) RegisterModule(m sdk.Module) error {
+	name := m.Name()
+
+	if _, ok := d.modules[name]; ok {
+		return fmt.Errorf("dsl: module %s is already registered", name)
+	}
+
+	d.modules[name] = m
+
+	return nil
 }
 
 func (d *DSL) Init() error {
@@ -78,11 +86,11 @@ func (d *DSL) Init() error {
 func (d *DSL) Run(name, source string) error {
 	record, err := sobek.ParseModule(name, source, d.resolve)
 	if err != nil {
-		return fmt.Errorf("dsl: could not parse %q: %w", name, err)
+		return fmt.Errorf("dsl: could not parse %s: %w", name, err)
 	}
 
 	if err = record.Link(); err != nil {
-		return fmt.Errorf("dsl: could not link %q: %w", name, err)
+		return fmt.Errorf("dsl: could not link %s: %w", name, err)
 	}
 
 	promise := record.Evaluate(d.runtime)
@@ -90,9 +98,9 @@ func (d *DSL) Run(name, source string) error {
 	case sobek.PromiseStateFulfilled:
 		return nil
 	case sobek.PromiseStateRejected:
-		return fmt.Errorf("dsl: %q failed: %s", name, promise.Result().String())
+		return fmt.Errorf("dsl: %s failed: %s", name, promise.Result().String())
 	case sobek.PromiseStatePending:
-		return fmt.Errorf("dsl: %q did not complete", name)
+		return fmt.Errorf("dsl: %s did not complete", name)
 	default:
 		return fmt.Errorf("dsl: unexpected promise: %d", promise.State())
 	}

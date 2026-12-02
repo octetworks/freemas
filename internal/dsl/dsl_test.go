@@ -25,9 +25,16 @@ func TestDSL_Run(t *testing.T) {
 
 	d := New()
 
-	d.RegisterModule(pg)
-	d.RegisterModule(log.New())
+	require.NoError(t, d.RegisterModule(pg))
+	require.NoError(t, d.RegisterModule(log.New()))
 
 	require.NoError(t, d.Init())
 	require.NoError(t, d.Run("main.js", string(mainJS)))
+}
+
+func TestDSL_RegisterModuleDuplicate(t *testing.T) {
+	d := New()
+
+	require.NoError(t, d.RegisterModule(log.New()))
+	require.Error(t, d.RegisterModule(log.New()))
 }

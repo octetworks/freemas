@@ -1,15 +1,61 @@
 package log
 
 import (
+	"context"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
 	zlog "github.com/rs/zerolog/log"
+
+	"github.com/octetworks/freemas/sdk"
 )
 
 const Name = "log"
+
+func init() {
+	sdk.Register(Name, func(context.Context) sdk.Module {
+		return New()
+	})
+}
+
+var supportedFormats = map[Format]bool{
+	FormatJSON: true,
+	FormatText: true,
+}
+
+var timeFormatMapping = map[TimeFormat]string{
+	TimeFormatUnix:        zerolog.TimeFormatUnix,
+	TimeFormatUnixMs:      zerolog.TimeFormatUnixMs,
+	TimeFormatUnixMicro:   zerolog.TimeFormatUnixMicro,
+	TimeFormatUnixNano:    zerolog.TimeFormatUnixNano,
+	TimeFormatRFC3339:     time.RFC3339,
+	TimeFormatRFC3339Nano: time.RFC3339Nano,
+}
+
+var formatReplacer = strings.NewReplacer(
+	"%+v", "%v",
+	"%#v", "%v",
+	"%t", "%v",
+	"%T", "%v",
+	"%b", "%v",
+	"%c", "%v",
+	"%e", "%v",
+	"%E", "%v",
+	"%f", "%v",
+	"%F", "%v",
+	"%g", "%v",
+	"%G", "%v",
+	"%o", "%v",
+	"%O", "%v",
+	"%p", "%v",
+	"%q", "%v",
+	"%x", "%v",
+	"%X", "%v",
+	"%U", "%v",
+)
 
 type Level string
 
@@ -51,35 +97,72 @@ const (
 	TimeFormatRFC3339Nano TimeFormat = "rfc3339_nano"
 )
 
-var formatReplacer = strings.NewReplacer(
-	"%+v", "%v",
-	"%#v", "%v",
-	"%t", "%v",
-	"%T", "%v",
-	"%b", "%v",
-	"%c", "%v",
-	"%e", "%v",
-	"%E", "%v",
-	"%f", "%v",
-	"%F", "%v",
-	"%g", "%v",
-	"%G", "%v",
-	"%o", "%v",
-	"%O", "%v",
-	"%p", "%v",
-	"%q", "%v",
-	"%x", "%v",
-	"%X", "%v",
-	"%U", "%v",
+type Format string
+
+func (f Format) String() string {
+	return string(f)
+}
+
+const (
+	// FormatJSON is the JSON log format.
+	FormatJSON Format = "json"
+	// FormatText is the human-readable text log format.
+	FormatText Format = "text"
 )
 
 type Module struct {
-	logger zerolog.Logger
+	logger     zerolog.Logger
+	level      zerolog.Level
+	format     Format
+	timeFormat TimeFormat
 }
 
 func New() *Module {
-	return &Module{
-		logger: zlog.Logger,
+	m := &Module{
+		level:      zlog.Logger.GetLevel(),
+		format:     FormatJSON,
+		timeFormat: TimeFormatRFC3339,
+	}
+
+	m.apply()
+
+	return m
+}
+
+func (m *Module) consoleWriter() zerolog.ConsoleWriter {
+	writer := zerolog.ConsoleWriter{
+		Out:     os.Stdout,
+		NoColor: true,
+	}
+
+	switch m.timeFormat {
+	case TimeFormatRFC3339:
+		writer.TimeFormat = time.RFC3339
+	case TimeFormatRFC3339Nano:
+		writer.TimeFormat = time.RFC3339Nano
+	default:
+		writer.FormatTimestamp = func(value any) string {
+			return fmt.Sprint(value)
+		}
+	}
+
+	return writer
+}
+
+func (m *Module) zerologTimeFormat() string {
+	return timeFormatMapping[m.timeFormat]
+}
+
+func (m *Module) apply() {
+	zerolog.TimeFieldFormat = m.zerologTimeFormat()
+
+	m.logger = zlog.Logger.Level(m.level)
+
+	switch m.format {
+	case FormatText:
+		m.logger = m.logger.Output(m.consoleWriter())
+	case FormatJSON:
+		m.logger = m.logger.Output(os.Stdout)
 	}
 }
 
@@ -127,28 +210,30 @@ func (m *Module) SetLevel(level Level) error {
 		return err
 	}
 
-	m.logger = m.logger.Level(logLevel)
+	m.level = logLevel
+	m.apply()
 
 	return nil
 }
 
 func (m *Module) SetTimeFormat(format TimeFormat) error {
-	switch format {
-	case TimeFormatUnix:
-		zerolog.TimeFieldFormat = zerolog.TimeFormatUnix
-	case TimeFormatUnixMs:
-		zerolog.TimeFieldFormat = zerolog.TimeFormatUnixMs
-	case TimeFormatUnixMicro:
-		zerolog.TimeFieldFormat = zerolog.TimeFormatUnixMicro
-	case TimeFormatUnixNano:
-		zerolog.TimeFieldFormat = zerolog.TimeFormatUnixNano
-	case TimeFormatRFC3339:
-		zerolog.TimeFieldFormat = time.RFC3339
-	case TimeFormatRFC3339Nano:
-		zerolog.TimeFieldFormat = time.RFC3339Nano
-	default:
-		return fmt.Errorf("%s: unknown time format %q", Name, format)
+	if _, ok := timeFormatMapping[format]; !ok {
+		return fmt.Errorf("%s: unknown time format %s", Name, format)
 	}
+
+	m.timeFormat = format
+	m.apply()
+
+	return nil
+}
+
+func (m *Module) SetFormat(format Format) error {
+	if !supportedFormats[format] {
+		return fmt.Errorf("%s: unknown log format %s", Name, format)
+	}
+
+	m.format = format
+	m.apply()
 
 	return nil
 }
@@ -208,8 +293,12 @@ func (m *Module) Exports() map[string]any {
 		"TimeFormatRFC3339":     TimeFormatRFC3339.String(),
 		"TimeFormatRFC3339Nano": TimeFormatRFC3339Nano.String(),
 
+		"FormatJSON": FormatJSON.String(),
+		"FormatText": FormatText.String(),
+
 		"setLevel":      m.SetLevel,
 		"setTimeFormat": m.SetTimeFormat,
+		"setFormat":     m.SetFormat,
 		"trace":         m.Trace,
 		"tracef":        m.Tracef,
 		"debug":         m.Debug,

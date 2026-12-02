@@ -2,6 +2,8 @@ import log from "log";
 import postgres from "postgres";
 
 log.setLevel(log.LevelTrace);
+log.setFormat(log.FormatText);
+log.setTimeFormat(log.TimeFormatRFC3339Nano);
 
 const db1 = postgres.connect("postgres://freemas:freemas@localhost:5432/freemas?sslmode=disable");
 db1.ping();
