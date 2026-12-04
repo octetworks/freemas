@@ -1,0 +1,54 @@
+log      = module("log");
+postgres = module("postgres");
+http     = module("http");
+json     = module("json");
+
+log.SetLevel("info");
+
+db, err = postgres.Connect("postgres://freemas:freemas@localhost:5432/freemas?sslmode=disable");
+if err {
+    log.Error(err);
+    exit();
+}
+
+err = db.Ping();
+if err {
+    log.Error(err);
+    exit();
+}
+
+server = http.Server();
+
+server.Get("/health", func(request, response) {
+    response.Json({"status": true});
+});
+
+server.Get("/db/{id}", func(request, response) {
+    rows, err = db.Query("SELECT $1::text AS id", [request.Param("id")]);
+    if err {
+        log.Error(err);
+        response.Status = http.StatusInternalServerError;
+        response.Json({"error": "database error"});
+        return;
+    }
+
+    response.Json(rows);
+});
+
+server.Post("/echo", func(request, response) {
+    message, err = json.Decode(request.Body);
+    if err {
+        response.Status = http.StatusBadRequest;
+        response.Json({"error": "invalid JSON body"});
+        return;
+    }
+
+    response.Status = http.StatusCreated;
+    response.Json(message);
+});
+
+err = server.Listen("127.0.0.1:8080");
+if err {
+    log.Error(err);
+    exit();
+}

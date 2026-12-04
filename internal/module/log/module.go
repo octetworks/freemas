@@ -1,121 +1,23 @@
 package log
 
 import (
-	"context"
 	"fmt"
-	"os"
-	"strings"
-	"time"
 
+	"github.com/octetworks/particle"
 	"github.com/rs/zerolog"
-	zlog "github.com/rs/zerolog/log"
-
-	"github.com/octetworks/freemas/sdk"
+	"github.com/rs/zerolog/log"
 )
 
 const Name = "log"
 
-var supportedFormats = map[Format]bool{
-	FormatJSON: true,
-	FormatText: true,
-}
-
-var timeFormatMapping = map[TimeFormat]string{
-	TimeFormatUnix:        zerolog.TimeFormatUnix,
-	TimeFormatUnixMs:      zerolog.TimeFormatUnixMs,
-	TimeFormatUnixMicro:   zerolog.TimeFormatUnixMicro,
-	TimeFormatUnixNano:    zerolog.TimeFormatUnixNano,
-	TimeFormatRFC3339:     time.RFC3339,
-	TimeFormatRFC3339Nano: time.RFC3339Nano,
-}
-
-var formatReplacer = strings.NewReplacer(
-	"%+v", "%v",
-	"%#v", "%v",
-	"%t", "%v",
-	"%T", "%v",
-	"%b", "%v",
-	"%c", "%v",
-	"%e", "%v",
-	"%E", "%v",
-	"%f", "%v",
-	"%F", "%v",
-	"%g", "%v",
-	"%G", "%v",
-	"%o", "%v",
-	"%O", "%v",
-	"%p", "%v",
-	"%q", "%v",
-	"%x", "%v",
-	"%X", "%v",
-	"%U", "%v",
-)
-
-type Level string
-
-func (l Level) String() string {
-	return string(l)
-}
-
-const (
-	// LevelTrace is the value used for the trace level field.
-	LevelTrace Level = "trace"
-	// LevelDebug is the value used for the debug level field.
-	LevelDebug Level = "debug"
-	// LevelInfo is the value used for the info level field.
-	LevelInfo Level = "info"
-	// LevelWarn is the value used for the warn level field.
-	LevelWarn Level = "warn"
-	// LevelError is the value used for the error level field.
-	LevelError Level = "error"
-)
-
-type TimeFormat string
-
-func (f TimeFormat) String() string {
-	return string(f)
-}
-
-const (
-	// TimeFormatUnix is the unix timestamp format.
-	TimeFormatUnix TimeFormat = "unix"
-	// TimeFormatUnixMs is the unix timestamp format in milliseconds.
-	TimeFormatUnixMs TimeFormat = "unix_ms"
-	// TimeFormatUnixMicro is the unix timestamp format in microseconds.
-	TimeFormatUnixMicro TimeFormat = "unix_us"
-	// TimeFormatUnixNano is the unix timestamp format in nanoseconds.
-	TimeFormatUnixNano TimeFormat = "unix_ns"
-	// TimeFormatRFC3339 is the RFC 3339 time format.
-	TimeFormatRFC3339 TimeFormat = "rfc3339"
-	// TimeFormatRFC3339Nano is the RFC 3339 time format with nanoseconds.
-	TimeFormatRFC3339Nano TimeFormat = "rfc3339_nano"
-)
-
-type Format string
-
-func (f Format) String() string {
-	return string(f)
-}
-
-const (
-	// FormatJSON is the JSON log format.
-	FormatJSON Format = "json"
-	// FormatText is the human-readable text log format.
-	FormatText Format = "text"
-)
-
 type Module struct {
-	logger     zerolog.Logger
-	level      zerolog.Level
-	format     Format
-	timeFormat TimeFormat
+	logger zerolog.Logger
+	level  zerolog.Level
 }
 
 func New() *Module {
 	m := &Module{
-		level:      zlog.Logger.GetLevel(),
-		format:     FormatJSON,
-		timeFormat: TimeFormatRFC3339,
+		level: log.Logger.GetLevel(),
 	}
 
 	m.apply()
@@ -123,191 +25,91 @@ func New() *Module {
 	return m
 }
 
-func (m *Module) consoleWriter() zerolog.ConsoleWriter {
-	writer := zerolog.ConsoleWriter{
-		Out:     os.Stdout,
-		NoColor: true,
-	}
-
-	switch m.timeFormat {
-	case TimeFormatRFC3339:
-		writer.TimeFormat = time.RFC3339
-	case TimeFormatRFC3339Nano:
-		writer.TimeFormat = time.RFC3339Nano
-	default:
-		writer.FormatTimestamp = func(value any) string {
-			return fmt.Sprint(value)
-		}
-	}
-
-	return writer
-}
-
-func (m *Module) zerologTimeFormat() string {
-	return timeFormatMapping[m.timeFormat]
-}
-
-func (m *Module) apply() {
-	zerolog.TimeFieldFormat = m.zerologTimeFormat()
-
-	m.logger = zlog.Logger.Level(m.level)
-
-	switch m.format {
-	case FormatText:
-		m.logger = m.logger.Output(m.consoleWriter())
-	case FormatJSON:
-		m.logger = m.logger.Output(os.Stdout)
-	}
-}
-
-func (m *Module) safeArg(arg any) any {
-	if arg == nil {
-		return "null"
-	}
-
-	switch v := arg.(type) {
-	case string:
-		return v
-	case bool:
-		return fmt.Sprint(v)
-	case int, int8, int16, int32, int64,
-		uint, uint8, uint16, uint32, uint64:
-		return v
-	case float32, float64:
-		return fmt.Sprint(v)
-	case time.Time:
-		return v.Format(time.RFC3339)
-	case error:
-		return v.Error()
-	case []byte:
-		return fmt.Sprintf("<bytes:%d>", len(v))
-	default:
-		return "<unsupported>"
-	}
-}
-
-func (m *Module) sprintf(format string, args ...any) string {
-	for i, arg := range args {
-		args[i] = m.safeArg(arg)
-	}
-
-	return fmt.Sprintf(formatReplacer.Replace(format), args...)
-}
-
 func (m *Module) Name() string {
 	return Name
 }
 
-func (m *Module) SetLevel(level Level) error {
-	logLevel, err := zerolog.ParseLevel(level.String())
-	if err != nil {
-		return err
+func (m *Module) apply() {
+	m.logger = log.Logger.Level(m.level)
+}
+
+func (m *Module) format(args []any) string {
+	if len(args) == 0 {
+		return ""
 	}
 
-	m.level = logLevel
-	m.apply()
-
-	return nil
-}
-
-func (m *Module) SetTimeFormat(format TimeFormat) error {
-	if _, ok := timeFormatMapping[format]; !ok {
-		return fmt.Errorf("%s: unknown time format %s", Name, format)
+	format, ok := args[0].(string)
+	if !ok {
+		return fmt.Sprint(args...)
 	}
 
-	m.timeFormat = format
-	m.apply()
-
-	return nil
-}
-
-func (m *Module) SetFormat(format Format) error {
-	if !supportedFormats[format] {
-		return fmt.Errorf("%s: unknown log format %s", Name, format)
+	if len(args) == 1 {
+		return format
 	}
 
-	m.format = format
-	m.apply()
+	if values, ok := args[1].([]any); ok {
+		return fmt.Sprintf(format, values...)
+	}
 
-	return nil
+	return fmt.Sprintf(format, args[1:]...)
 }
 
-func (m *Module) Trace(msg string) {
-	m.logger.Trace().Msg(msg)
-}
+func (m *Module) setLevelFunc() particle.HostFunc {
+	return func(args ...any) ([]any, error) {
+		if len(args) < 1 {
+			return []any{fmt.Errorf("%s: SetLevel expects a string", Name)}, nil
+		}
 
-func (m *Module) Tracef(format string, args ...any) {
-	m.logger.Trace().Msg(m.sprintf(format, args...))
-}
+		level, ok := args[0].(string)
+		if !ok {
+			return []any{fmt.Errorf("%s: log level must be a string, got %T", Name, args[0])}, nil
+		}
 
-func (m *Module) Debug(msg string) {
-	m.logger.Debug().Msg(msg)
-}
+		parsed, err := zerolog.ParseLevel(level)
+		if err != nil {
+			return []any{err}, nil
+		}
 
-func (m *Module) Debugf(format string, args ...any) {
-	m.logger.Debug().Msg(m.sprintf(format, args...))
-}
+		m.level = parsed
+		m.apply()
 
-func (m *Module) Info(msg string) {
-	m.logger.Info().Msg(msg)
-}
-
-func (m *Module) Infof(format string, args ...any) {
-	m.logger.Info().Msg(m.sprintf(format, args...))
-}
-
-func (m *Module) Warn(msg string) {
-	m.logger.Warn().Msg(msg)
-}
-
-func (m *Module) Warnf(format string, args ...any) {
-	m.logger.Warn().Msg(m.sprintf(format, args...))
-}
-
-func (m *Module) Error(msg string) {
-	m.logger.Error().Msg(msg)
-}
-
-func (m *Module) Errorf(format string, args ...any) {
-	m.logger.Error().Msg(m.sprintf(format, args...))
-}
-
-func (m *Module) Exports() map[string]any {
-	return map[string]any{
-		"LevelTrace": LevelTrace.String(),
-		"LevelDebug": LevelDebug.String(),
-		"LevelInfo":  LevelInfo.String(),
-		"LevelWarn":  LevelWarn.String(),
-		"LevelError": LevelError.String(),
-
-		"TimeFormatUnix":        TimeFormatUnix.String(),
-		"TimeFormatUnixMs":      TimeFormatUnixMs.String(),
-		"TimeFormatUnixMicro":   TimeFormatUnixMicro.String(),
-		"TimeFormatUnixNano":    TimeFormatUnixNano.String(),
-		"TimeFormatRFC3339":     TimeFormatRFC3339.String(),
-		"TimeFormatRFC3339Nano": TimeFormatRFC3339Nano.String(),
-
-		"FormatJSON": FormatJSON.String(),
-		"FormatText": FormatText.String(),
-
-		"setLevel":      m.SetLevel,
-		"setTimeFormat": m.SetTimeFormat,
-		"setFormat":     m.SetFormat,
-		"trace":         m.Trace,
-		"tracef":        m.Tracef,
-		"debug":         m.Debug,
-		"debugf":        m.Debugf,
-		"info":          m.Info,
-		"infof":         m.Infof,
-		"warn":          m.Warn,
-		"warnf":         m.Warnf,
-		"error":         m.Error,
-		"errorf":        m.Errorf,
+		return []any{nil}, nil
 	}
 }
 
-func init() {
-	sdk.Register(Name, func(context.Context) sdk.Module {
-		return New()
-	})
+func (m *Module) logFunc(level zerolog.Level) particle.HostFunc {
+	return func(args ...any) ([]any, error) {
+		m.logger.WithLevel(level).Msg(m.format(args))
+
+		return nil, nil
+	}
+}
+
+func (m *Module) Lookup(name string) (any, bool) {
+	switch name {
+	case "LevelTrace":
+		return "trace", true
+	case "LevelDebug":
+		return "debug", true
+	case "LevelInfo":
+		return "info", true
+	case "LevelWarn":
+		return "warn", true
+	case "LevelError":
+		return "error", true
+	case "SetLevel":
+		return m.setLevelFunc(), true
+	case "Trace":
+		return m.logFunc(zerolog.TraceLevel), true
+	case "Debug":
+		return m.logFunc(zerolog.DebugLevel), true
+	case "Info":
+		return m.logFunc(zerolog.InfoLevel), true
+	case "Warn":
+		return m.logFunc(zerolog.WarnLevel), true
+	case "Error":
+		return m.logFunc(zerolog.ErrorLevel), true
+	default:
+		return nil, false
+	}
 }

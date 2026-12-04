@@ -5,18 +5,23 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+
+	"github.com/octetworks/particle"
 )
 
 var registry = make(map[string]Builder)
 
+// Module is the public contract a host module implements. Members returned by
+// Lookup are exposed to the configuration script.
 type Module interface {
-	Name() string
+	particle.Module
 }
 
-type Exporter interface {
-	Exports() map[string]any
+type Runner interface {
+	Run(ctx context.Context) error
 }
 
+// Closer is implemented by modules that hold resources.
 type Closer interface {
 	Close() error
 }
