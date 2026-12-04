@@ -36,7 +36,7 @@ json     = module("json");
 db, err = postgres.Connect("postgres://freemas:freemas@localhost:5432/freemas?sslmode=disable");
 if err {
     log.Error(err);
-    exit();
+    return err;
 }
 
 server = http.Server();
@@ -60,7 +60,7 @@ server.Post("/echo", func(request, response) {
 err = server.Listen("127.0.0.1:8080");
 if err {
     log.Error(err);
-    exit();
+    return err;
 }
 ```
 
