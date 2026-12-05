@@ -17,13 +17,13 @@ type Module interface {
 	particle.Module
 }
 
-type Runner interface {
-	Run(ctx context.Context) error
+type Initializer interface {
+	Init() error
 }
 
 // Closer is implemented by modules that hold resources.
 type Closer interface {
-	Close() error
+	Close()
 }
 
 type Builder func(ctx context.Context) Module
@@ -45,6 +45,10 @@ func Build(ctx context.Context, name string) (Module, error) {
 	return builder(ctx), nil
 }
 
-func Names() []string {
+func ModuleCount() int {
+	return len(registry)
+}
+
+func Modules() []string {
 	return slices.Sorted(maps.Keys(registry))
 }

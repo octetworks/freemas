@@ -1,10 +1,13 @@
 package json
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/bytedance/sonic"
 	"github.com/octetworks/particle"
+
+	"github.com/octetworks/freemas/sdk"
 )
 
 const Name = "json"
@@ -63,4 +66,10 @@ func (m *Module) Lookup(name string) (any, bool) {
 	default:
 		return nil, false
 	}
+}
+
+func init() {
+	sdk.Register(Name, func(ctx context.Context) sdk.Module {
+		return New()
+	})
 }

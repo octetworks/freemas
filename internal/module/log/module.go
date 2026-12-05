@@ -1,36 +1,26 @@
 package log
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/octetworks/particle"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
+
+	"github.com/octetworks/freemas/sdk"
 )
 
 const Name = "log"
 
-type Module struct {
-	logger zerolog.Logger
-	level  zerolog.Level
-}
+type Module struct{}
 
 func New() *Module {
-	m := &Module{
-		level: log.Logger.GetLevel(),
-	}
-
-	m.apply()
-
-	return m
+	return &Module{}
 }
 
 func (m *Module) Name() string {
 	return Name
-}
-
-func (m *Module) apply() {
-	m.logger = log.Logger.Level(m.level)
 }
 
 func (m *Module) format(args []any) string {
@@ -70,8 +60,7 @@ func (m *Module) setLevelFunc() particle.HostFunc {
 			return []any{err}, nil
 		}
 
-		m.level = parsed
-		m.apply()
+		zerolog.SetGlobalLevel(parsed)
 
 		return []any{nil}, nil
 	}
@@ -79,7 +68,7 @@ func (m *Module) setLevelFunc() particle.HostFunc {
 
 func (m *Module) logFunc(level zerolog.Level) particle.HostFunc {
 	return func(args ...any) ([]any, error) {
-		m.logger.WithLevel(level).Msg(m.format(args))
+		log.Logger.WithLevel(level).Msg(m.format(args))
 
 		return nil, nil
 	}
@@ -112,4 +101,10 @@ func (m *Module) Lookup(name string) (any, bool) {
 	default:
 		return nil, false
 	}
+}
+
+func init() {
+	sdk.Register(Name, func(ctx context.Context) sdk.Module {
+		return New()
+	})
 }

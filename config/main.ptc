@@ -17,7 +17,7 @@ if err {
     return err;
 }
 
-server = http.Server();
+server = http.Server({"address": "127.0.0.1:8080"});
 
 server.Get("/health", func(request, response) {
     response.Json({"status": true});
@@ -47,8 +47,3 @@ server.Post("/echo", func(request, response) {
     response.Json(message);
 });
 
-err = server.Listen("127.0.0.1:8080");
-if err {
-    log.Error(err);
-    return err;
-}

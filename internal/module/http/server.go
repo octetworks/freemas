@@ -3,7 +3,7 @@ package http
 import (
 	"fmt"
 	"net"
-	"sync"
+	"sync/atomic"
 
 	"github.com/fasthttp/router"
 	"github.com/octetworks/particle"
@@ -12,10 +12,10 @@ import (
 )
 
 type Server struct {
-	mtx     sync.Mutex
-	router  *router.Router
-	server  *fasthttp.Server
 	address string
+	stage   *router.Router
+	live    atomic.Pointer[router.Router]
+	server  *fasthttp.Server
 	started bool
 }
 
@@ -36,14 +36,7 @@ func (s *Server) serveRequest(ctx *fasthttp.RequestCtx, callback particle.Callab
 }
 
 func (s *Server) route(method, path string, callback particle.Callable) error {
-	s.mtx.Lock()
-	defer s.mtx.Unlock()
-
-	if s.started {
-		return fmt.Errorf("%s: server is already listening", Name)
-	}
-
-	s.router.Handle(method, path, func(ctx *fasthttp.RequestCtx) {
+	s.stage.Handle(method, path, func(ctx *fasthttp.RequestCtx) {
 		s.serveRequest(ctx, callback)
 	})
 
@@ -68,6 +61,10 @@ func (s *Server) routeArgs(method string, args []any) error {
 	return s.route(method, path, callback)
 }
 
+func (s *Server) handle(ctx *fasthttp.RequestCtx) {
+	s.live.Load().Handler(ctx)
+}
+
 func (s *Server) serve(listener net.Listener) {
 	if err := s.server.Serve(listener); err != nil {
 		log.Error().Err(err).Str("module", Name).Msg("http server error")
@@ -75,19 +72,12 @@ func (s *Server) serve(listener net.Listener) {
 }
 
 func (s *Server) start() error {
-	s.mtx.Lock()
-	defer s.mtx.Unlock()
-
-	if s.address == "" {
-		return fmt.Errorf("%s: server address is not set", Name)
-	}
-
 	listener, err := net.Listen("tcp", s.address)
 	if err != nil {
 		return fmt.Errorf("%s: could not listen on %s: %w", Name, s.address, err)
 	}
 
-	s.server = &fasthttp.Server{Handler: s.router.Handler}
+	s.server = &fasthttp.Server{Handler: s.handle}
 	s.started = true
 
 	go s.serve(listener)
@@ -95,23 +85,7 @@ func (s *Server) start() error {
 	return nil
 }
 
-func (s *Server) configure(address string) error {
-	s.mtx.Lock()
-	defer s.mtx.Unlock()
-
-	if s.address != "" {
-		return fmt.Errorf("%s: server address is already set", Name)
-	}
-
-	s.address = address
-
-	return nil
-}
-
 func (s *Server) close() error {
-	s.mtx.Lock()
-	defer s.mtx.Unlock()
-
 	if !s.started {
 		return nil
 	}
@@ -156,21 +130,6 @@ func (s *Server) routeFunc(method string) particle.HostFunc {
 	}
 }
 
-func (s *Server) listenFunc() particle.HostFunc {
-	return func(args ...any) ([]any, error) {
-		if len(args) < 1 {
-			return []any{fmt.Errorf("%s: Listen expects a string address", Name)}, nil
-		}
-
-		address, ok := args[0].(string)
-		if !ok {
-			return []any{fmt.Errorf("%s: Listen expects a string address, got %T", Name, args[0])}, nil
-		}
-
-		return []any{s.configure(address)}, nil
-	}
-}
-
 func (s *Server) Lookup(name string) (any, bool) {
 	switch name {
 	case "On":
@@ -185,8 +144,6 @@ func (s *Server) Lookup(name string) (any, bool) {
 		return s.routeFunc(fasthttp.MethodPatch), true
 	case "Delete":
 		return s.routeFunc(fasthttp.MethodDelete), true
-	case "Listen":
-		return s.listenFunc(), true
 	case "Address":
 		return s.address, true
 	default:

@@ -12,12 +12,12 @@ configuration may change without backward compatibility.
 
 ## Modules
 
-| Module     | API                                                                            |
-|------------|--------------------------------------------------------------------------------|
-| `log`      | `SetLevel`, `Trace`, `Debug`, `Info`, `Warn`, `Error`                          |
-| `json`     | `Decode`, `Encode`                                                             |
-| `postgres` | `Connect` → object with `Ping`, `Exec`, `Query`                                |
-| `http`     | `Server` → object with `Get`, `Post`, `Put`, `Patch`, `Delete`, `On`, `Listen` |
+| Module     | API                                                                                    |
+|------------|----------------------------------------------------------------------------------------|
+| `log`      | `SetLevel`, `Trace`, `Debug`, `Info`, `Warn`, `Error`                                  |
+| `json`     | `Decode`, `Encode`                                                                     |
+| `postgres` | `Connect` → object with `Ping`, `Exec`, `Query`                                        |
+| `http`     | `Server({"address": ...})` → object with `Get`, `Post`, `Put`, `Patch`, `Delete`, `On` |
 
 Status constants are exposed as `http.StatusOK`, `http.StatusCreated`,
 `http.StatusBadRequest`, `http.StatusNotFound`,
@@ -39,7 +39,7 @@ if err {
     return err;
 }
 
-server = http.Server();
+server = http.Server({"address": "127.0.0.1:8080"});
 
 server.Get("/health", func(request, response) {
     response.Json({"status": true});
@@ -56,12 +56,6 @@ server.Post("/echo", func(request, response) {
     response.Status = http.StatusCreated;
     response.Json(message);
 });
-
-err = server.Listen("127.0.0.1:8080");
-if err {
-    log.Error(err);
-    return err;
-}
 ```
 
 ## Run
