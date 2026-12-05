@@ -4,6 +4,7 @@ http     = module("http");
 json     = module("json");
 
 log.SetLevel("info");
+log.SetFormat(log.FormatText);
 
 db, err = postgres.Connect("postgres://freemas:freemas@localhost:5432/freemas?sslmode=disable");
 if err {

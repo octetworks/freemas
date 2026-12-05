@@ -17,7 +17,8 @@ type Core struct {
 	configFS   fs.FS
 	entrypoint string
 	modules    []sdk.Module
-	reload     chan struct{}
+	reload     chan bool
+	ready      bool
 }
 
 func New(configFS fs.FS, entrypoint string) *Core {
@@ -26,7 +27,8 @@ func New(configFS fs.FS, entrypoint string) *Core {
 		configFS:   configFS,
 		entrypoint: entrypoint,
 		modules:    make([]sdk.Module, 0, sdk.ModuleCount()),
-		reload:     make(chan struct{}, 1),
+		reload:     make(chan bool, 1),
+		ready:      false,
 	}
 }
 
@@ -37,13 +39,19 @@ func (c *Core) Load(ctx context.Context) error {
 			return fmt.Errorf("load core module failed %s: %w", name, err)
 		}
 
+		if err = c.compiler.RegisterModule(module); err != nil {
+			return fmt.Errorf("register core module failed %s: %w", module.Name(), err)
+		}
+
 		c.modules = append(c.modules, module)
 	}
 
 	return nil
 }
 
-func (c *Core) initConfig() error {
+func (c *Core) Configure() error {
+	c.ready = false
+
 	program, err := c.compiler.Compile(c.configFS, c.entrypoint)
 	if err != nil {
 		return fmt.Errorf("compile core config failed: %w", err)
@@ -61,18 +69,14 @@ func (c *Core) initConfig() error {
 		}
 	}
 
+	c.ready = true
+
 	return nil
 }
 
 func (c *Core) Run(ctx context.Context) error {
-	for _, module := range c.modules {
-		if err := c.compiler.RegisterModules(module); err != nil {
-			return fmt.Errorf("register core module failed %s: %w", module.Name(), err)
-		}
-	}
-
-	if err := c.initConfig(); err != nil {
-		return err
+	if !c.ready {
+		return fmt.Errorf("core not ready")
 	}
 
 	for {
@@ -84,7 +88,7 @@ func (c *Core) Run(ctx context.Context) error {
 
 			return ctx.Err()
 		case <-c.reload:
-			if err := c.initConfig(); err != nil {
+			if err := c.Configure(); err != nil {
 				log.Error().Err(err).Msg("core reload failed, no changes made")
 			}
 		}
@@ -92,10 +96,11 @@ func (c *Core) Run(ctx context.Context) error {
 }
 
 func (c *Core) Reload() {
-	c.reload <- struct{}{}
+	c.reload <- true
 }
 
 func (c *Core) Shutdown() {
+	c.ready = false
 	for _, module := range c.modules {
 		if closer, ok := module.(sdk.Closer); ok {
 			closer.Close()

@@ -3,6 +3,7 @@ package http
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 
 	"github.com/fasthttp/router"
 	"github.com/octetworks/particle"
@@ -29,7 +30,10 @@ func New() *Module {
 func (m *Module) server(address string) *Server {
 	server, ok := m.live.Load(address)
 	if !ok {
-		server = &Server{address: address}
+		server = &Server{
+			address: address,
+			live:    &atomic.Pointer[router.Router]{},
+		}
 	}
 
 	server.stage = router.New()

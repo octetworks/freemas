@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/signal"
+	"syscall"
 )
 
 type Signals struct {
@@ -13,7 +14,7 @@ type Signals struct {
 	done     chan struct{}
 }
 
-func (s *Signals) watch() {
+func (s *Signals) handle() {
 	defer close(s.done)
 
 	for {
@@ -30,6 +31,10 @@ func (s *Signals) watch() {
 }
 
 func (s *Signals) OnSignal(sig os.Signal, handler func()) {
+	if sig == syscall.SIGINT || sig == syscall.SIGTERM {
+		return
+	}
+
 	s.handlers[sig] = handler
 	signal.Notify(s.ch, sig)
 }

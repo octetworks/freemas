@@ -13,7 +13,7 @@ import (
 // is warm.
 type GenericPool[T any] struct {
 	// values holds the pooled values, which are always *T.
-	values sync.Pool
+	values *sync.Pool
 
 	// initial is the state the constructor creates; Put restores it, so the
 	// pool always hands out clean values.
@@ -22,7 +22,7 @@ type GenericPool[T any] struct {
 
 func NewGenericPool[T any](newFn func() *T) *GenericPool[T] {
 	return &GenericPool[T]{
-		values: sync.Pool{
+		values: &sync.Pool{
 			New: func() any {
 				return newFn()
 			},

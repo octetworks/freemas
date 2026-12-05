@@ -14,7 +14,7 @@ import (
 type Server struct {
 	address string
 	stage   *router.Router
-	live    atomic.Pointer[router.Router]
+	live    *atomic.Pointer[router.Router]
 	server  *fasthttp.Server
 	started bool
 }

@@ -58,7 +58,7 @@ func (p *Proc) run(runner Runner) {
 	defer p.recoverPanic()
 	defer p.stop()
 
-	go p.signals.watch()
+	go p.signals.handle()
 
 	p.code = runner(p.ctx, p.signals)
 }

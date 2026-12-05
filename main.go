@@ -29,12 +29,19 @@ func main() {
 		app := core.New(configDir, configEntrypoint)
 		defer app.Shutdown()
 
-		signals.OnSignal(syscall.SIGHUP, app.Reload)
-
 		if err := app.Load(ctx); err != nil {
 			log.Error().Err(err).Msg("failed to load core")
 			return process.ExitConfig
 		}
+
+		if err := app.Configure(); err != nil {
+			log.Error().Err(err).Msg("core configuration failed")
+			return process.ExitConfig
+		}
+
+		signals.OnSignal(syscall.SIGHUP, app.Reload)
+
+		log.Info().Msg("loaded core")
 
 		if err := app.Run(ctx); err != nil {
 			log.Error().Err(err).Msg("app run terminated")
