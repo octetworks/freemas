@@ -4,14 +4,13 @@ import (
 	"context"
 	"flag"
 	"os"
-	"os/signal"
 	"path"
 	"syscall"
 
 	"github.com/rs/zerolog/log"
 
 	"github.com/octetworks/freemas/internal/core"
-	"github.com/octetworks/freemas/internal/proc"
+	"github.com/octetworks/freemas/internal/process"
 
 	_ "github.com/octetworks/freemas/internal/module/http"
 	_ "github.com/octetworks/freemas/internal/module/json"
@@ -20,26 +19,28 @@ import (
 )
 
 func main() {
-	proc.Run(func() proc.ExitCode {
+	process.New().Run(func(ctx context.Context, signals *process.Signals) process.ExitCode {
 		config := flag.String("c", "config/main.ptc", "path to Particle configuration")
 		flag.Parse()
 
-		ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-		defer cancel()
+		configDir := os.DirFS(path.Dir(*config))
+		configEntrypoint := path.Base(*config)
 
-		app := core.New()
+		app := core.New(configDir, configEntrypoint)
 		defer app.Shutdown()
+
+		signals.OnSignal(syscall.SIGHUP, app.Reload)
 
 		if err := app.Load(ctx); err != nil {
 			log.Error().Err(err).Msg("failed to load core")
-			return proc.ExitConfig
+			return process.ExitConfig
 		}
 
-		if err := app.Run(ctx, os.DirFS(path.Dir(*config)), path.Base(*config)); err != nil {
+		if err := app.Run(ctx); err != nil {
 			log.Error().Err(err).Msg("app run terminated")
-			return proc.ExitSoftware
+			return process.ExitSoftware
 		}
 
-		return proc.ExitOK
+		return process.ExitOK
 	})
 }

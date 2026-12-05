@@ -1,11 +1,6 @@
-package proc
+package process
 
-import (
-	"fmt"
-	"os"
-
-	"github.com/rs/zerolog/log"
-)
+import "fmt"
 
 type ExitCode int
 
@@ -60,12 +55,4 @@ func (c ExitCode) String() string {
 	}
 
 	return fmt.Sprintf("%d (%s)", c, desc)
-}
-
-type Runner func() ExitCode
-
-func Run(runner Runner) {
-	code := runner()
-	log.Info().Msgf("process exit with code %s", code.String())
-	os.Exit(code.Code())
 }
